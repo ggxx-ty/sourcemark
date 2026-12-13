@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SourceMark — 有出处</title>
+<style>
+  :root{--bg:#0f1115;--panel:#171a21;--panel2:#1e222c;--line:#2a2f3a;--text:#eef1f6;--muted:#9aa3b2;
+        --green:#34c77b;--yellow:#e8b93e;--red:#f0564f;--accent:#6ea8fe}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:920px;margin:0 auto;padding:28px 18px 64px}
+  header{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between}
+  h1{font-size:30px;margin:0} h1 .en{color:var(--muted);font-size:18px;font-weight:500}
+  .tag{color:var(--muted);margin:4px 0 0}
+  .score{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 18px;text-align:center;min-width:150px}
+  .score b{font-size:30px;display:block;line-height:1.1}
+  .score span{color:var(--muted);font-size:13px}
+  .bar{height:8px;background:var(--panel2);border-radius:99px;overflow:hidden;margin:14px 0 22px}
+  .bar i{display:block;height:100%;background:var(--green);width:0;transition:width .35s}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:18px}
+  h2{font-size:17px;margin:0 0 12px}
+  textarea,input[type=text],input[type=url],input[type=date]{width:100%;background:var(--panel2);border:1px solid var(--line);
+    border-radius:10px;color:var(--text);padding:10px 12px;font:inherit;font-size:15px}
+  textarea{min-height:96px;resize:vertical}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+  button{background:var(--accent);color:#0b1220;border:0;border-radius:10px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer}
+  button.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+  button.small{padding:6px 12px;font-size:14px}
+  .claim{border:1px solid var(--line);border-left:5px solid var(--red);border-radius:12px;padding:14px;margin-bottom:12px;background:var(--panel2)}
+  .claim.ok{border-left-color:var(--green)} .claim.warn{border-left-color:var(--yellow)}
+  .claim .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  .badge{font-size:12px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+  .status{font-size:13px;font-weight:700}
+  .status.ok{color:var(--green)} .status.warn{color:var(--yellow)} .status.bad{color:var(--red)}
+  .del{margin-left:auto;background:transparent;color:var(--muted);border:0;cursor:pointer;font-size:18px;padding:2px 6px}
+  .grid{display:grid;grid-template-columns:1fr 180px;gap:10px;margin-top:10px}
+  @media(max-width:640px){.grid{grid-template-columns:1fr}}
+  label{font-size:13px;color:var(--muted);display:block;margin-bottom:4px}
+  .nodate{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--muted);margin-top:8px;cursor:pointer}
+  .nodate input{width:16px;height:16px}
+  .hint{color:var(--muted);font-size:14px}
+  dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;max-width:680px;width:92vw;padding:22px}
+  dialog::backdrop{background:rgba(0,0,0,.65)}
+  pre{white-space:pre-wrap;word-break:break-word;background:var(--panel2);border-radius:10px;padding:14px;font-size:14px;max-height:50vh;overflow:auto}
+  footer{color:var(--muted);font-size:14px;text-align:center;margin-top:26px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>有出处 <span class="en">SourceMark</span></h1>
+      <p class="tag">AI 说的每句话，都能查。每条主张要么挂上信源，要么承认没有。</p>
+    </div>
+    <div class="score"><b id="pct">0%</b><span>出处完整度</span></div>
+  </header>
+  <div class="bar"><i id="barFill"></i></div>
+
+  <section>
+    <h2>1 · 粘贴 AI 生成的文本</h2>
+    <textarea id="input">爱因斯坦获得了 1921 年诺贝尔物理学奖。RTX 4060 有 8GB 显存。地球绕太阳公转一周大约 365.25 天。普通人只用到了大脑的 10%。RTX 4060 售价只要 999 元。</textarea>
+    <div class="row">
+      <button id="splitBtn">拆成主张</button>
+      <button class="ghost" id="sampleBtn">恢复演示样例</button>
+      <span class="hint">样例预载了红黄绿三种状态：两条已挂出处、一条待补全、两条无出处。</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>2 · 逐条挂信源 <span class="hint" id="count"></span></h2>
+    <div id="claims"></div>
+    <div class="row">
+      <button class="ghost small" id="addBtn">＋ 手动加一条主张</button>
+    </div>
+    <p class="hint">规则：信源链接 + 发布日期 + 原文摘句齐全才算「已挂出处」；信源本身没标日期就勾「信源未标日期」，不要拿抓取或转载日期充数。</p>
+  </section>
+
+  <section>
+    <h2>3 · 导出出处卡</h2>
+    <div class="row" style="margin-top:0">
+      <button id="exportBtn">生成出处卡</button>
+      <button class="ghost" id="copyBtn">复制为 Markdown</button>
+      <button class="ghost" id="dlBtn">下载 .md</button>
+    </div>
+  </section>
+
+  <footer>「有出处」不等于「是真的」——这里证明的是可追溯，不替你判定真伪。</footer>
+</div>
+
+<dialog id="dlg">
+  <h2 style="margin-top:0">出处卡</h2>
+  <pre id="cardText"></pre>
+  <div class="row">
+    <button id="dlgCopy">复制</button>
+    <button class="ghost" onclick="document.getElementById('dlg').close()">关闭</button>
+  </div>
+</dialog>
+
+<script>
+const SAMPLE = document.getElementById('input').value;
+let claims = [];
+
+function classify(t){
+  if(/\d{1,2}\s*月\s*\d{1,2}\s*日|\d{4}[-/]\d{1,2}[-/]\d{1,2}|明天|下周|将于|截止/.test(t)) return '日期';
+  if(/[¥￥$]\s*[\d,]+|[\d,]+\s*(元|美元|块)/.test(t)) return '价格';
+  if(/越来越|最划算|最好|最强|第一|必然|肯定|只会|建议|值得/.test(t)) return '结论';
+  if(/\d/.test(t)) return '数据';
+  return '事件';
+}
+function splitText(text){
+  const parts = text.split(/(?<=[。！？；.!?;])\s*/)
+    .flatMap(s => s.split(/(?<=，)(?=[^，]{8,})/))
+    .map(s => s.trim()).filter(s => s.length >= 4);
+  const merged = [];
+  for(const p of parts){
+    if(merged.length && merged[merged.length-1].length < 10 && !/[。！？.!?]$/.test(merged[merged.length-1]))
+      merged[merged.length-1] += p;
+    else merged.push(p);
+  }
+  return merged
+    .map(t => ({text:t, type:classify(t), url:'', date:'', noDate:false, quote:''}));
+}
+function statusOf(c){
+  const hasUrl = /^https?:\/\/\S+$/.test(c.url.trim());
+  if(hasUrl && (c.date || c.noDate) && c.quote.trim()) return ['ok','已挂出处'];
+  if(hasUrl) return ['warn','缺日期或摘句'];
+  return ['bad','无出处'];
+}
+const esc = s => s.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+function render(){
+  const box = document.getElementById('claims');
+  box.innerHTML = claims.map((c,i)=>{
+    const [cls,label] = statusOf(c);
+    return `<div class="claim ${cls}">
+      <div class="top"><span class="badge">${c.type}</span>
+        <span class="status ${cls}">${label}</span>
+        <button class="del" data-del="${i}" title="删除">×</button></div>
+      <textarea data-f="text" data-i="${i}" style="min-height:52px">${esc(c.text)}</textarea>
+      <div class="grid">
+        <div><label>信源链接</label>
+          <input type="url" data-f="url" data-i="${i}" placeholder="https://…" value="${esc(c.url)}"></div>
+        <div><label>信源发布日期</label>
+          <input type="date" data-f="date" data-i="${i}" value="${esc(c.date)}" ${c.noDate?'disabled':''}>
+          <label class="nodate"><input type="checkbox" data-f="noDate" data-i="${i}" ${c.noDate?'checked':''}>信源未标日期</label></div>
+      </div>
+      <div style="margin-top:10px"><label>支持这条主张的原文摘句</label>
+        <input type="text" data-f="quote" data-i="${i}" placeholder="从信源里摘一句原话" value="${esc(c.quote)}"></div>
+    </div>`;
+  }).join('') || '<p class="hint">还没有主张。粘贴文本后点「拆成主张」。</p>';
+
+  const done = claims.filter(c => statusOf(c)[0]==='ok').length;
+  const pct = claims.length ? Math.round(done/claims.length*100) : 0;
+  document.getElementById('pct').textContent = pct + '%';
+  document.getElementById('barFill').style.width = pct + '%';
+  document.getElementById('count').textContent =
+    claims.length ? `（${done}/${claims.length} 条已挂出处）` : '';
+
+  box.querySelectorAll('[data-f]').forEach(el=>{
+    el.addEventListener('input', e=>{
+      const i = +e.target.dataset.i, f = e.target.dataset.f;
+      claims[i][f] = f==='noDate' ? e.target.checked : e.target.value;
+      if(f==='text') claims[i].type = classify(e.target.value);
+      renderLight(i);
+    });
+  });
+  box.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{claims.splice(+b.dataset.del,1);render();});
+}
+// update status/score without re-rendering (keeps focus while typing)
+function renderLight(){
+  document.querySelectorAll('.claim').forEach((el,i)=>{
+    const [cls,label] = statusOf(claims[i]);
+    el.className = 'claim ' + cls;
+    const st = el.querySelector('.status'); st.className='status '+cls; st.textContent=label;
+    el.querySelector('.badge').textContent = claims[i].type;
+    el.querySelector('input[type=date]').disabled = claims[i].noDate;
+  });
+  const done = claims.filter(c => statusOf(c)[0]==='ok').length;
+  const pct = claims.length ? Math.round(done/claims.length*100) : 0;
+  document.getElementById('pct').textContent = pct + '%';
+  document.getElementById('barFill').style.width = pct + '%';
+  document.getElementById('count').textContent =
+    claims.length ? `（${done}/${claims.length} 条已挂出处）` : '';
+}
+function cardMarkdown(){
+  const done = claims.filter(c => statusOf(c)[0]==='ok').length;
+  const pct = claims.length ? Math.round(done/claims.length*100) : 0;
+  let md = `# 出处卡 · SourceMark\n\n出处完整度：${pct}%（${done}/${claims.length} 条已挂出处）\n\n## 原文\n\n${document.getElementById('input').value.trim()}\n\n## 主张清单\n`;
+  claims.forEach((c,i)=>{
+    const [,label] = statusOf(c);
+    md += `\n${i+1}. [${label}]（${c.type}）${c.text}\n`;
+    if(c.url.trim()) md += `   - 信源：${c.url.trim()}\n`;
+    md += `   - 信源发布日期：${c.noDate ? '信源未标日期' : (c.date || '未填写')}\n`;
+    if(c.quote.trim()) md += `   - 原文摘句：“${c.quote.trim()}”\n`;
+  });
+  md += `\n---\n「有出处」不等于「是真的」——本卡证明可追溯，不判定真伪。\n`;
+  return md;
+}
+const SAMPLE_CLAIMS = [
+  {text:'爱因斯坦获得了 1921 年诺贝尔物理学奖。', type:'事件',
+   url:'https://www.nobelprize.org/prizes/physics/1921/summary/', date:'', noDate:true,
+   quote:'The Nobel Prize in Physics 1921 was awarded to Albert Einstein'},
+  {text:'RTX 4060 有 8GB 显存。', type:'数据',
+   url:'https://www.nvidia.cn/geforce/graphics-cards/40-series/rtx-4060-4060ti/', date:'', noDate:true,
+   quote:'显存容量 8 GB'},
+  {text:'地球绕太阳公转一周大约 365.25 天。', type:'数据',
+   url:'https://example.com/earth-orbit', date:'', noDate:false, quote:''},
+  {text:'普通人只用到了大脑的 10%。', type:'数据', url:'', date:'', noDate:false, quote:''},
+  {text:'RTX 4060 售价只要 999 元。', type:'价格', url:'', date:'', noDate:false, quote:''},
+];
+function loadSample(){
+  document.getElementById('input').value = SAMPLE;
+  claims = SAMPLE_CLAIMS.map(c => ({...c}));
+  render();
+}
+document.getElementById('splitBtn').onclick = ()=>{
+  claims = splitText(document.getElementById('input').value); render();
+};
+document.getElementById('sampleBtn').onclick = loadSample;
+document.getElementById('addBtn').onclick = ()=>{
+  claims.push({text:'',type:'事件',url:'',date:'',noDate:false,quote:''}); render();
+};
+document.getElementById('exportBtn').onclick = ()=>{
+  document.getElementById('cardText').textContent = cardMarkdown();
+  document.getElementById('dlg').showModal();
+};
+async function copyCard(){
+  try{ await navigator.clipboard.writeText(cardMarkdown()); alert('已复制'); }
+  catch(e){ document.getElementById('cardText').textContent = cardMarkdown();
+            document.getElementById('dlg').showModal(); }
+}
+document.getElementById('copyBtn').onclick = copyCard;
+document.getElementById('dlgCopy').onclick = copyCard;
+document.getElementById('dlBtn').onclick = ()=>{
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([cardMarkdown()],{type:'text/markdown'}));
+  a.download = 'sourcemark-card.md'; a.click(); URL.revokeObjectURL(a.href);
+};
+loadSample();
+</script>
+</body>
+</html>
