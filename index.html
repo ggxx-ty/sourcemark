@@ -66,10 +66,24 @@
       <span class="hint" id="splitHint">样例预载了红黄绿三种状态：两条已挂出处、一条待补全、两条无出处。</span>
     </div>
     <div class="row">
-      <input id="apiKey" type="password" placeholder="ASI:One API Key（可选，填了用 asi1 真拆解）"
-        style="flex:1;min-width:220px;padding:8px 10px;border:1px solid #ccc;border-radius:8px">
-      <span class="hint">Key 只存在你自己的浏览器里，不上传。没填则用本地规则拆解。</span>
+      <select id="provider" style="padding:8px;border:1px solid #ccc;border-radius:8px">
+        <option value="asi1">ASI:One</option>
+        <option value="openai">OpenAI</option>
+        <option value="deepseek">DeepSeek</option>
+        <option value="qwen">通义千问</option>
+        <option value="moonshot">Moonshot</option>
+        <option value="custom">自定义（OpenAI 兼容）</option>
+      </select>
+      <input id="apiKey" type="password" placeholder="API Key（可选，填了用 AI 真拆解+找信源）"
+        style="flex:1;min-width:200px;padding:8px 10px;border:1px solid #ccc;border-radius:8px">
     </div>
+    <div class="row" id="customRow" style="display:none">
+      <input id="baseUrl" type="url" placeholder="接口地址，如 https://api.example.com/v1"
+        style="flex:2;min-width:220px;padding:8px 10px;border:1px solid #ccc;border-radius:8px">
+      <input id="modelName" type="text" placeholder="模型名"
+        style="flex:1;min-width:120px;padding:8px 10px;border:1px solid #ccc;border-radius:8px">
+    </div>
+    <div class="row"><span class="hint">Key 只存在你自己的浏览器里，不上传。没填则用本地规则拆解。</span></div>
   </section>
 
   <section>
@@ -227,36 +241,68 @@ function loadSample(){
   claims = SAMPLE_CLAIMS.map(c => ({...c}));
   render();
 }
-async function splitAsi1(text, key){
+const PROVIDERS = {
+  asi1:     {base:'https://api.asi1.ai/v1', model:'asi1'},
+  openai:   {base:'https://api.openai.com/v1', model:'gpt-4o-mini'},
+  deepseek: {base:'https://api.deepseek.com/v1', model:'deepseek-chat'},
+  qwen:     {base:'https://dashscope.aliyuncs.com/compatible-mode/v1', model:'qwen-plus'},
+  moonshot: {base:'https://api.moonshot.cn/v1', model:'moonshot-v1-8k'},
+  custom:   {base:'', model:''}
+};
+async function splitAI(text, cfg){
   const prompt = 'Split the text into individual factual claims, then provide a source for each claim from your knowledge. One claim = one checkable fact. Classify each as one of: 日期 / 价格 / 数据 / 结论 / 事件. For each claim return url (only well-known stable URLs you are confident exist, e.g. official sites or Wikipedia; null if unsure or no source supports the claim), date (source publication date YYYY-MM-DD, or null if the source shows no date - never guess), quote (exact supporting sentence from the source, or null). Reply with ONLY a JSON array: [{"text":"...","type":"...","url":null,"date":null,"quote":null}]. Keep claim wording close to the original. Text:\n' + text;
-  const r = await fetch('https://api.asi1.ai/v1/chat/completions', {
+  const r = await fetch(cfg.base.replace(/\/$/,'') + '/chat/completions', {
     method: 'POST',
-    headers: {'Content-Type':'application/json', 'Authorization':'Bearer ' + key},
-    body: JSON.stringify({model:'asi1', messages:[{role:'user', content:prompt}]})
+    headers: {'Content-Type':'application/json', 'Authorization':'Bearer ' + cfg.key},
+    body: JSON.stringify({model:cfg.model, messages:[{role:'user', content:prompt}]})
   });
-  if(!r.ok) throw new Error('asi1 ' + r.status);
+  if(!r.ok) throw new Error('API ' + r.status);
   const data = await r.json();
   const content = data.choices[0].message.content;
   const arr = JSON.parse(content.match(/\[.*\]/s)[0]);
   return arr.map(c => ({text:c.text, type:c.type || classify(c.text),
     url:c.url || '', date:c.date || '', noDate:false, quote:c.quote || '', ai:!!c.url}));
 }
+const providerSel = document.getElementById('provider');
 const keyInput = document.getElementById('apiKey');
-keyInput.value = localStorage.getItem('asi1_key') || '';
-keyInput.onchange = ()=> localStorage.setItem('asi1_key', keyInput.value.trim());
+const baseInput = document.getElementById('baseUrl');
+const modelInput = document.getElementById('modelName');
+function loadCfg(){
+  const p = localStorage.getItem('sm_provider') || 'asi1';
+  providerSel.value = p;
+  keyInput.value = localStorage.getItem('sm_key_' + p) || (p==='asi1' ? localStorage.getItem('asi1_key') || '' : '');
+  baseInput.value = localStorage.getItem('sm_base') || '';
+  modelInput.value = localStorage.getItem('sm_model') || '';
+  document.getElementById('customRow').style.display = p==='custom' ? '' : 'none';
+}
+function saveCfg(){
+  const p = providerSel.value;
+  localStorage.setItem('sm_provider', p);
+  localStorage.setItem('sm_key_' + p, keyInput.value.trim());
+  localStorage.setItem('sm_base', baseInput.value.trim());
+  localStorage.setItem('sm_model', modelInput.value.trim());
+}
+providerSel.onchange = ()=>{ saveCfg(); loadCfg(); };
+[keyInput, baseInput, modelInput].forEach(el=> el.onchange = saveCfg);
+loadCfg();
 document.getElementById('splitBtn').onclick = async ()=>{
   const text = document.getElementById('input').value;
-  const key = keyInput.value.trim();
   const hint = document.getElementById('splitHint');
-  if(!key){ claims = splitText(text); render(); hint.textContent = '本地规则拆解完成。填入 ASI:One Key 可用 asi1 真拆解。'; return; }
+  const p = providerSel.value;
+  const cfg = {key:keyInput.value.trim(),
+    base: p==='custom' ? baseInput.value.trim() : PROVIDERS[p].base,
+    model: p==='custom' ? modelInput.value.trim() : PROVIDERS[p].model};
+  if(!cfg.key){ claims = splitText(text); render(); hint.textContent = '本地规则拆解完成。填入 API Key 可用 AI 真拆解+找信源。'; return; }
+  if(!cfg.base || !cfg.model){ hint.textContent = '自定义接口需要填接口地址和模型名。'; return; }
   const btn = document.getElementById('splitBtn');
-  btn.disabled = true; btn.textContent = 'asi1 拆解中…';
+  btn.disabled = true; btn.textContent = 'AI 拆解+找信源中…';
   try{
-    claims = await splitAsi1(text, key); render();
-    hint.textContent = 'asi1 拆解完成，共 ' + claims.length + ' 条主张。';
+    claims = await splitAI(text, cfg); render();
+    const found = claims.filter(c=>c.url).length;
+    hint.textContent = `AI 拆解完成，共 ${claims.length} 条主张，${found} 条已找到信源待核实。`;
   }catch(e){
     claims = splitText(text); render();
-    hint.textContent = 'asi1 调用失败（' + e.message + '），已降级本地规则拆解。检查 Key 是否正确。';
+    hint.textContent = 'AI 调用失败（' + e.message + '），已降级本地规则拆解。检查 Key、接口地址和模型名。';
   }finally{ btn.disabled = false; btn.textContent = '拆成主张'; }
 };
 document.getElementById('sampleBtn').onclick = loadSample;
