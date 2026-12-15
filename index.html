@@ -104,7 +104,7 @@
     </div>
   </section>
 
-  <footer>「有出处」不等于「是真的」——这里证明的是可追溯，不替你判定真伪。</footer>
+  <footer>「有出处」不等于「是真的」——这里证明的是可追溯，不替你判定真伪。<br>SourceMark splits AI text into factual claims and flags every claim without a source (link + publication date + quote). Sourced ≠ true — it proves traceability, not truth.</footer>
 </div>
 
 <dialog id="dlg">
@@ -128,8 +128,11 @@ function classify(t){
   return '事件';
 }
 function splitText(text){
-  const parts = text.split(/(?<=[。！？；.!?;])\s*/)
+  // protect decimal points between digits (365.25 must not split into 365. / 25)
+  const safe = text.replace(/(\d)\.(\d)/g, '$1\u0001$2');
+  const parts = safe.split(/(?<=[。！？；.!?;])\s*/)
     .flatMap(s => s.split(/(?<=，)(?=[^，]{8,})/))
+    .map(s => s.replace(/\u0001/g, '.'))
     .map(s => s.trim()).filter(s => s.length >= 4);
   const merged = [];
   for(const p of parts){
@@ -263,6 +266,15 @@ async function splitAI(text, cfg){
   return arr.map(c => ({text:c.text, type:c.type || classify(c.text),
     url:c.url || '', date:c.date || '', noDate:false, quote:c.quote || '', ai:!!c.url}));
 }
+const norm = s => s.replace(/[\s。！？；.!?;，,、：:]/g,'');
+function preserveSources(fresh){
+  // re-splitting unchanged text must not wipe citations already attached
+  return fresh.map(c=>{
+    const old = claims.find(o => o.url && (norm(o.text)===norm(c.text) ||
+      norm(c.text).includes(norm(o.text)) || norm(o.text).includes(norm(c.text))));
+    return old ? {...c, url:old.url, date:old.date, noDate:old.noDate, quote:old.quote, ai:old.ai} : c;
+  });
+}
 const providerSel = document.getElementById('provider');
 const keyInput = document.getElementById('apiKey');
 const baseInput = document.getElementById('baseUrl');
@@ -292,16 +304,16 @@ document.getElementById('splitBtn').onclick = async ()=>{
   const cfg = {key:keyInput.value.trim(),
     base: p==='custom' ? baseInput.value.trim() : PROVIDERS[p].base,
     model: p==='custom' ? modelInput.value.trim() : PROVIDERS[p].model};
-  if(!cfg.key){ claims = splitText(text); render(); hint.textContent = '本地规则拆解完成。填入 API Key 可用 AI 真拆解+找信源。'; return; }
+  if(!cfg.key){ claims = preserveSources(splitText(text)); render(); hint.textContent = '本地规则拆解完成。填入 API Key 可用 AI 真拆解+找信源。'; return; }
   if(!cfg.base || !cfg.model){ hint.textContent = '自定义接口需要填接口地址和模型名。'; return; }
   const btn = document.getElementById('splitBtn');
   btn.disabled = true; btn.textContent = 'AI 拆解+找信源中…';
   try{
-    claims = await splitAI(text, cfg); render();
+    claims = preserveSources(await splitAI(text, cfg)); render();
     const found = claims.filter(c=>c.url).length;
     hint.textContent = `AI 拆解完成，共 ${claims.length} 条主张，${found} 条已找到信源待核实。`;
   }catch(e){
-    claims = splitText(text); render();
+    claims = preserveSources(splitText(text)); render();
     hint.textContent = 'AI 调用失败（' + e.message + '），已降级本地规则拆解。检查 Key、接口地址和模型名。';
   }finally{ btn.disabled = false; btn.textContent = '拆成主张'; }
 };
