@@ -50,19 +50,20 @@
 <div class="wrap">
   <header>
     <div>
-      <h1>有出处 <span class="en">SourceMark</span></h1>
+      <h1><span id="appTitle">SourceMark</span> <span class="en" id="appSub">有出处</span></h1>
       <p class="tag">AI 说的每句话，都能查。每条主张要么挂上信源，要么承认没有。</p>
     </div>
-    <div class="score"><b id="pct">0%</b><span>出处完整度</span></div>
+    <div class="score"><b id="pct">0%</b><span id="scoreLabel">Source completeness</span></div>
+    <div class="row" style="margin:0"><button class="ghost small" id="langEn">EN</button><button class="ghost small" id="langZh">中文</button></div>
   </header>
   <div class="bar"><i id="barFill"></i></div>
 
   <section>
-    <h2>1 · 粘贴 AI 生成的文本</h2>
+    <h2 id="h1">1 · Paste AI-generated text</h2>
     <textarea id="input">爱因斯坦获得了 1921 年诺贝尔物理学奖。RTX 4060 有 8GB 显存。地球绕太阳公转一周大约 365.25 天。普通人只用到了大脑的 10%。RTX 4060 售价只要 999 元。</textarea>
     <div class="row">
-      <button id="splitBtn">拆成主张</button>
-      <button class="ghost" id="sampleBtn">恢复演示样例</button>
+      <button id="splitBtn">Split into claims</button>
+      <button class="ghost" id="sampleBtn">Restore demo sample</button>
       <span class="hint" id="splitHint">样例预载了红黄绿三种状态：两条已挂出处、一条待补全、两条无出处。</span>
     </div>
     <div class="row">
@@ -70,41 +71,41 @@
         <option value="asi1">ASI:One</option>
         <option value="openai">OpenAI</option>
         <option value="deepseek">DeepSeek</option>
-        <option value="qwen">通义千问</option>
+        <option value="qwen">Qwen （通义千问）</option>
         <option value="moonshot">Moonshot</option>
-        <option value="custom">自定义（OpenAI 兼容）</option>
+        <option value="custom" id="optCustom">Custom (OpenAI-compatible)</option>
       </select>
       <input id="apiKey" type="password" placeholder="API Key（可选，填了用 AI 真拆解+找信源）"
         style="flex:1;min-width:200px;padding:8px 10px;border:1px solid #ccc;border-radius:8px">
     </div>
     <div class="row" id="customRow" style="display:none">
-      <input id="baseUrl" type="url" placeholder="接口地址，如 https://api.example.com/v1"
+      <input id="baseUrl" type="url" placeholder="Base URL, e.g. https://api.example.com/v1"
         style="flex:2;min-width:220px;padding:8px 10px;border:1px solid #ccc;border-radius:8px">
-      <input id="modelName" type="text" placeholder="模型名"
+      <input id="modelName" type="text" placeholder="Model name"
         style="flex:1;min-width:120px;padding:8px 10px;border:1px solid #ccc;border-radius:8px">
     </div>
-    <div class="row"><span class="hint">Key 只存在你自己的浏览器里，不上传。没填则用本地规则拆解。</span></div>
+    <div class="row"><span class="hint" id="keyHint">Your key stays in your own browser, never uploaded. No key = local rule-based splitting.</span></div>
   </section>
 
   <section>
-    <h2>2 · 逐条挂信源 <span class="hint" id="count"></span></h2>
+    <h2><span id="h2">2 · Attach a source to each claim</span> <span class="hint" id="count"></span></h2>
     <div id="claims"></div>
     <div class="row">
-      <button class="ghost small" id="addBtn">＋ 手动加一条主张</button>
+      <button class="ghost small" id="addBtn">＋ Add a claim manually</button>
     </div>
-    <p class="hint">规则：信源链接 + 发布日期 + 原文摘句齐全才算「已挂出处」；信源本身没标日期就勾「信源未标日期」，不要拿抓取或转载日期充数。</p>
+    <p class="hint" id="ruleHint">Rule: a claim counts as sourced only with link + publication date + supporting quote. If the source shows no date, tick "No date on source" — never substitute crawl or repost dates.</p>
   </section>
 
   <section>
-    <h2>3 · 导出出处卡</h2>
+    <h2 id="h3">3 · Export source card</h2>
     <div class="row" style="margin-top:0">
-      <button id="exportBtn">生成出处卡</button>
-      <button class="ghost" id="copyBtn">复制为 Markdown</button>
-      <button class="ghost" id="dlBtn">下载 .md</button>
+      <button id="exportBtn">Generate source card</button>
+      <button class="ghost" id="copyBtn">Copy as Markdown</button>
+      <button class="ghost" id="dlBtn">Download .md</button>
     </div>
   </section>
 
-  <footer>「有出处」不等于「是真的」——这里证明的是可追溯，不替你判定真伪。<br>SourceMark splits AI text into factual claims and flags every claim without a source (link + publication date + quote). Sourced ≠ true — it proves traceability, not truth.</footer>
+  <footer id="footer">Sourced ≠ true — SourceMark proves traceability, not truth. 「有出处」不等于「是真的」。</footer>
 </div>
 
 <dialog id="dlg">
@@ -120,6 +121,50 @@
 const SAMPLE = document.getElementById('input').value;
 let claims = [];
 
+
+const I18N = {
+ en:{score:'Source completeness',h1:'1 · Paste AI-generated text',split:'Split into claims',sample:'Restore demo sample',
+  custom:'Custom (OpenAI-compatible)',keyHint:'Your key stays in your own browser, never uploaded. No key = local rule-based splitting.',
+  h2:'2 · Attach a source to each claim',add:'＋ Add a claim manually',
+  rule:'Rule: a claim counts as sourced only with link + publication date + supporting quote. If the source shows no date, tick "No date on source" — never substitute crawl or repost dates.',
+  h3:'3 · Export source card',gen:'Generate source card',copy:'Copy as Markdown',dl:'Download .md',
+  footer:'Sourced ≠ true — SourceMark proves traceability, not truth. 「有出处」不等于「是真的」。',
+  srcLink:'Source link',srcDate:'Source publication date',noDate:'No date on source',quote:'Supporting quote from the source',
+  quotePh:'Quote one exact sentence from the source',openSrc:'Open source to verify',confirm:'Verified — confirm source',
+  empty:'No claims yet. Paste text and click "Split into claims".',sourced:'sourced',
+  stAi:'AI found a source · verify it',stOk:'Sourced',stWarn:'Missing date or quote',stBad:'No source',
+  hintLocal:'Local rule-based splitting done. Add an API key for AI splitting + source finding.',
+  hintCustom:'Custom endpoint needs a base URL and model name.',splitting:'AI splitting + finding sources…',
+  hintAi:'AI done: {n} claims, {f} with a source to verify.',
+  hintFail:'AI call failed ({e}); fell back to local rules. Check key, base URL and model.',
+  sampleHint:'Demo preloaded: 2 sourced, 1 incomplete, 2 unsourced (red/yellow/green).'},
+ zh:{score:'出处完整度',h1:'1 · 粘贴 AI 生成的文本',split:'拆成主张',sample:'恢复演示样例',
+  custom:'自定义（OpenAI 兼容）',keyHint:'Key 只存在你自己的浏览器里，不上传。没填则用本地规则拆解。',
+  h2:'2 · 逐条挂信源',add:'＋ 手动加一条主张',
+  rule:'规则：信源链接 + 发布日期 + 原文摘句齐全才算「已挂出处」；信源本身没标日期就勾「信源未标日期」，不要拿抓取或转载日期充数。',
+  h3:'3 · 导出出处卡',gen:'生成出处卡',copy:'复制为 Markdown',dl:'下载 .md',
+  footer:'「有出处」不等于「是真的」——这里证明的是可追溯，不替你判定真伪。',
+  srcLink:'信源链接',srcDate:'信源发布日期',noDate:'信源未标日期',quote:'支持这条主张的原文摘句',
+  quotePh:'从信源里摘一句原话',openSrc:'打开信源核实',confirm:'核实无误，确认出处',
+  empty:'还没有主张。粘贴文本后点「拆成主张」。',sourced:'条已挂出处',
+  stAi:'AI 已找信源 · 待核实',stOk:'已挂出处',stWarn:'缺日期或摘句',stBad:'无出处',
+  hintLocal:'本地规则拆解完成。填入 API Key 可用 AI 真拆解+找信源。',
+  hintCustom:'自定义接口需要填接口地址和模型名。',splitting:'AI 拆解+找信源中…',
+  hintAi:'AI 拆解完成，共 {n} 条主张，{f} 条已找到信源待核实。',
+  hintFail:'AI 调用失败（{e}），已降级本地规则拆解。检查 Key、接口地址和模型名。',
+  sampleHint:'样例预载了红黄绿三种状态：两条已挂出处、一条待补全、两条无出处。'}
+};
+let LANG = localStorage.getItem('sm_lang') || 'en';
+const t = k => (I18N[LANG] && I18N[LANG][k]) || I18N.en[k] || k;
+function applyLang(){
+  const set=(id,k)=>{const el=document.getElementById(id); if(el) el.textContent=t(k);};
+  set('scoreLabel','score'); set('h1','h1'); set('splitBtn','split'); set('sampleBtn','sample');
+  set('optCustom','custom'); set('keyHint','keyHint'); set('h2','h2'); set('addBtn','add');
+  set('ruleHint','rule'); set('h3','h3'); set('exportBtn','gen'); set('copyBtn','copy');
+  set('dlBtn','dl'); set('footer','footer'); set('splitHint','sampleHint');
+  document.documentElement.lang = LANG==='zh' ? 'zh-CN' : 'en';
+  render();
+}
 function classify(t){
   if(/\d{1,2}\s*月\s*\d{1,2}\s*日|\d{4}[-/]\d{1,2}[-/]\d{1,2}|明天|下周|将于|截止/.test(t)) return '日期';
   if(/[¥￥$]\s*[\d,]+|[\d,]+\s*(元|美元|块)/.test(t)) return '价格';
@@ -145,10 +190,10 @@ function splitText(text){
 }
 function statusOf(c){
   const hasUrl = /^https?:\/\/\S+$/.test(c.url.trim());
-  if(c.ai && hasUrl) return ['warn','AI 已找信源 · 待核实'];
-  if(hasUrl && (c.date || c.noDate) && c.quote.trim()) return ['ok','已挂出处'];
-  if(hasUrl) return ['warn','缺日期或摘句'];
-  return ['bad','无出处'];
+  if(c.ai && hasUrl) return ['warn', t('stAi')];
+  if(hasUrl && (c.date || c.noDate) && c.quote.trim()) return ['ok', t('stOk')];
+  if(hasUrl) return ['warn', t('stWarn')];
+  return ['bad', t('stBad')];
 }
 const esc = s => s.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 
@@ -162,25 +207,25 @@ function render(){
         <button class="del" data-del="${i}" title="删除">×</button></div>
       <textarea data-f="text" data-i="${i}" style="min-height:52px">${esc(c.text)}</textarea>
       <div class="grid">
-        <div><label>信源链接</label>
+        <div><label>${t('srcLink')}</label>
           <input type="url" data-f="url" data-i="${i}" placeholder="https://…" value="${esc(c.url)}"></div>
-        <div><label>信源发布日期</label>
+        <div><label>${t('srcDate')}</label>
           <input type="date" data-f="date" data-i="${i}" value="${esc(c.date)}" ${c.noDate?'disabled':''}>
-          <label class="nodate"><input type="checkbox" data-f="noDate" data-i="${i}" ${c.noDate?'checked':''}>信源未标日期</label></div>
+          <label class="nodate"><input type="checkbox" data-f="noDate" data-i="${i}" ${c.noDate?'checked':''}>${t('noDate')}</label></div>
       </div>
-      <div style="margin-top:10px"><label>支持这条主张的原文摘句</label>
-        <input type="text" data-f="quote" data-i="${i}" placeholder="从信源里摘一句原话" value="${esc(c.quote)}"></div>
-      ${c.ai && c.url ? `<div class="row"><a href="${esc(c.url)}" target="_blank" rel="noopener">打开信源核实 ↗</a>
-        <button class="ghost small" data-confirm="${i}">核实无误，确认出处</button></div>` : ''}
+      <div style="margin-top:10px"><label>${t('quote')}</label>
+        <input type="text" data-f="quote" data-i="${i}" placeholder="${t('quotePh')}" value="${esc(c.quote)}"></div>
+      ${c.ai && c.url ? `<div class="row"><a href="${esc(c.url)}" target="_blank" rel="noopener">${t('openSrc')} ↗</a>
+        <button class="ghost small" data-confirm="${i}">${t('confirm')}</button></div>` : ''}
     </div>`;
-  }).join('') || '<p class="hint">还没有主张。粘贴文本后点「拆成主张」。</p>';
+  }).join('') || `<p class="hint">${t('empty')}</p>`;
 
   const done = claims.filter(c => statusOf(c)[0]==='ok').length;
   const pct = claims.length ? Math.round(done/claims.length*100) : 0;
   document.getElementById('pct').textContent = pct + '%';
   document.getElementById('barFill').style.width = pct + '%';
   document.getElementById('count').textContent =
-    claims.length ? `（${done}/${claims.length} 条已挂出处）` : '';
+    claims.length ? `(${done}/${claims.length} ${t('sourced')})` : '';
 
   box.querySelectorAll('[data-f]').forEach(el=>{
     el.addEventListener('input', e=>{
@@ -211,7 +256,7 @@ function renderLight(){
   document.getElementById('pct').textContent = pct + '%';
   document.getElementById('barFill').style.width = pct + '%';
   document.getElementById('count').textContent =
-    claims.length ? `（${done}/${claims.length} 条已挂出处）` : '';
+    claims.length ? `(${done}/${claims.length} ${t('sourced')})` : '';
 }
 function cardMarkdown(){
   const done = claims.filter(c => statusOf(c)[0]==='ok').length;
@@ -304,18 +349,18 @@ document.getElementById('splitBtn').onclick = async ()=>{
   const cfg = {key:keyInput.value.trim(),
     base: p==='custom' ? baseInput.value.trim() : PROVIDERS[p].base,
     model: p==='custom' ? modelInput.value.trim() : PROVIDERS[p].model};
-  if(!cfg.key){ claims = preserveSources(splitText(text)); render(); hint.textContent = '本地规则拆解完成。填入 API Key 可用 AI 真拆解+找信源。'; return; }
-  if(!cfg.base || !cfg.model){ hint.textContent = '自定义接口需要填接口地址和模型名。'; return; }
+  if(!cfg.key){ claims = preserveSources(splitText(text)); render(); hint.textContent = t('hintLocal'); return; }
+  if(!cfg.base || !cfg.model){ hint.textContent = t('hintCustom'); return; }
   const btn = document.getElementById('splitBtn');
-  btn.disabled = true; btn.textContent = 'AI 拆解+找信源中…';
+  btn.disabled = true; btn.textContent = t('splitting');
   try{
     claims = preserveSources(await splitAI(text, cfg)); render();
     const found = claims.filter(c=>c.url).length;
-    hint.textContent = `AI 拆解完成，共 ${claims.length} 条主张，${found} 条已找到信源待核实。`;
+    hint.textContent = t('hintAi').replace('{n}',claims.length).replace('{f}',found);
   }catch(e){
     claims = preserveSources(splitText(text)); render();
-    hint.textContent = 'AI 调用失败（' + e.message + '），已降级本地规则拆解。检查 Key、接口地址和模型名。';
-  }finally{ btn.disabled = false; btn.textContent = '拆成主张'; }
+    hint.textContent = t('hintFail').replace('{e}',e.message);
+  }finally{ btn.disabled = false; btn.textContent = t('split'); }
 };
 document.getElementById('sampleBtn').onclick = loadSample;
 document.getElementById('addBtn').onclick = ()=>{
@@ -337,7 +382,10 @@ document.getElementById('dlBtn').onclick = ()=>{
   a.href = URL.createObjectURL(new Blob([cardMarkdown()],{type:'text/markdown'}));
   a.download = 'sourcemark-card.md'; a.click(); URL.revokeObjectURL(a.href);
 };
+document.getElementById('langEn').onclick=()=>{LANG='en';localStorage.setItem('sm_lang','en');applyLang();};
+document.getElementById('langZh').onclick=()=>{LANG='zh';localStorage.setItem('sm_lang','zh');applyLang();};
 loadSample();
+applyLang();
 </script>
 </body>
 </html>
