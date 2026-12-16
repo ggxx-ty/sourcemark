@@ -154,6 +154,8 @@ const I18N = {
   hintFail:'AI 调用失败（{e}），已降级本地规则拆解。检查 Key、接口地址和模型名。',
   sampleHint:'样例预载了红黄绿三种状态：两条已挂出处、一条待补全、两条无出处。'}
 };
+const TYPE_EN={'日期':'Date','价格':'Price','数据':'Data','结论':'Claim','事件':'Event'};
+const typeLabel = ty => LANG==='en' ? (TYPE_EN[ty]||ty) : ty;
 let LANG = localStorage.getItem('sm_lang') || 'en';
 const t = k => (I18N[LANG] && I18N[LANG][k]) || I18N.en[k] || k;
 function applyLang(){
@@ -161,7 +163,7 @@ function applyLang(){
   set('scoreLabel','score'); set('h1','h1'); set('splitBtn','split'); set('sampleBtn','sample');
   set('optCustom','custom'); set('keyHint','keyHint'); set('h2','h2'); set('addBtn','add');
   set('ruleHint','rule'); set('h3','h3'); set('exportBtn','gen'); set('copyBtn','copy');
-  set('dlBtn','dl'); set('footer','footer'); set('splitHint','sampleHint');
+  set('dlBtn','dl'); document.getElementById('apiKey').placeholder = LANG==='zh' ? 'API Key（可选，填了用 AI 真拆解+找信源）' : 'API key (optional — enables AI splitting + source finding)'; set('footer','footer'); set('splitHint','sampleHint');
   document.documentElement.lang = LANG==='zh' ? 'zh-CN' : 'en';
   render();
 }
@@ -202,7 +204,7 @@ function render(){
   box.innerHTML = claims.map((c,i)=>{
     const [cls,label] = statusOf(c);
     return `<div class="claim ${cls}">
-      <div class="top"><span class="badge">${c.type}</span>
+      <div class="top"><span class="badge">${typeLabel(c.type)}</span>
         <span class="status ${cls}">${label}</span>
         <button class="del" data-del="${i}" title="删除">×</button></div>
       <textarea data-f="text" data-i="${i}" style="min-height:52px">${esc(c.text)}</textarea>
