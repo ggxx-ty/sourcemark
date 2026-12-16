@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -51,7 +51,7 @@
   <header>
     <div>
       <h1><span id="appTitle">SourceMark</span> <span class="en" id="appSub">有出处</span></h1>
-      <p class="tag">AI 说的每句话，都能查。每条主张要么挂上信源，要么承认没有。</p>
+      <p class="tag" id="tagline">Every claim AI makes should be checkable: either it carries a source, or it admits it has none.</p>
     </div>
     <div class="score"><b id="pct">0%</b><span id="scoreLabel">Source completeness</span></div>
     <div class="row" style="margin:0"><button class="ghost small" id="langEn">EN</button><button class="ghost small" id="langZh">中文</button></div>
@@ -60,11 +60,11 @@
 
   <section>
     <h2 id="h1">1 · Paste AI-generated text</h2>
-    <textarea id="input">爱因斯坦获得了 1921 年诺贝尔物理学奖。RTX 4060 有 8GB 显存。地球绕太阳公转一周大约 365.25 天。普通人只用到了大脑的 10%。RTX 4060 售价只要 999 元。</textarea>
+    <textarea id="input">Albert Einstein won the Nobel Prize in Physics in 1921. The RTX 4060 has 8GB of VRAM. Earth takes about 365.25 days to orbit the Sun. People only use 10% of their brains. The RTX 4060 costs only $99.</textarea>
     <div class="row">
       <button id="splitBtn">Split into claims</button>
       <button class="ghost" id="sampleBtn">Restore demo sample</button>
-      <span class="hint" id="splitHint">样例预载了红黄绿三种状态：两条已挂出处、一条待补全、两条无出处。</span>
+      <span class="hint" id="splitHint">Demo preloaded: 2 sourced, 1 incomplete, 2 unsourced (red/yellow/green).</span>
     </div>
     <div class="row">
       <select id="provider" style="padding:8px;border:1px solid #ccc;border-radius:8px">
@@ -75,7 +75,7 @@
         <option value="moonshot">Moonshot</option>
         <option value="custom" id="optCustom">Custom (OpenAI-compatible)</option>
       </select>
-      <input id="apiKey" type="password" placeholder="API Key（可选，填了用 AI 真拆解+找信源）"
+      <input id="apiKey" type="password" placeholder="API key (optional — enables AI splitting + source finding)"
         style="flex:1;min-width:200px;padding:8px 10px;border:1px solid #ccc;border-radius:8px">
     </div>
     <div class="row" id="customRow" style="display:none">
@@ -109,16 +109,15 @@
 </div>
 
 <dialog id="dlg">
-  <h2 style="margin-top:0">出处卡</h2>
+  <h2 style="margin-top:0" id="dlgTitle">Source card</h2>
   <pre id="cardText"></pre>
   <div class="row">
-    <button id="dlgCopy">复制</button>
-    <button class="ghost" onclick="document.getElementById('dlg').close()">关闭</button>
+    <button id="dlgCopy">Copy</button>
+    <button class="ghost" id="dlgClose" onclick="document.getElementById('dlg').close()">Close</button>
   </div>
 </dialog>
 
 <script>
-const SAMPLE = document.getElementById('input').value;
 let claims = [];
 
 
@@ -137,7 +136,12 @@ const I18N = {
   hintCustom:'Custom endpoint needs a base URL and model name.',splitting:'AI splitting + finding sources…',
   hintAi:'AI done: {n} claims, {f} with a source to verify.',
   hintFail:'AI call failed ({e}); fell back to local rules. Check key, base URL and model.',
-  sampleHint:'Demo preloaded: 2 sourced, 1 incomplete, 2 unsourced (red/yellow/green).'},
+  sampleHint:'Demo preloaded: 2 sourced, 1 incomplete, 2 unsourced (red/yellow/green).',
+  tagline:'Every claim AI makes should be checkable: either it carries a source, or it admits it has none.',
+  cardTitle:'Source card',copyBtn2:'Copy',close:'Close',copied:'Copied',del:'Delete',
+  cardScore:'Source completeness',cardOrig:'Original text',cardClaims:'Claims',cardSrc:'Source',
+  cardDate:'Source publication date',cardNoDate:'No date on source',cardNotFilled:'Not filled in',
+  cardQuote:'Supporting quote',cardFooter:'Sourced \u2260 true \u2014 this card proves traceability, not truth.'},
  zh:{score:'出处完整度',h1:'1 · 粘贴 AI 生成的文本',split:'拆成主张',sample:'恢复演示样例',
   custom:'自定义（OpenAI 兼容）',keyHint:'Key 只存在你自己的浏览器里，不上传。没填则用本地规则拆解。',
   h2:'2 · 逐条挂信源',add:'＋ 手动加一条主张',
@@ -152,7 +156,12 @@ const I18N = {
   hintCustom:'自定义接口需要填接口地址和模型名。',splitting:'AI 拆解+找信源中…',
   hintAi:'AI 拆解完成，共 {n} 条主张，{f} 条已找到信源待核实。',
   hintFail:'AI 调用失败（{e}），已降级本地规则拆解。检查 Key、接口地址和模型名。',
-  sampleHint:'样例预载了红黄绿三种状态：两条已挂出处、一条待补全、两条无出处。'}
+  sampleHint:'样例预载了红黄绿三种状态：两条已挂出处、一条待补全、两条无出处。',
+  tagline:'AI 说的每句话，都能查。每条主张要么挂上信源，要么承认没有。',
+  cardTitle:'出处卡',copyBtn2:'复制',close:'关闭',copied:'已复制',del:'删除',
+  cardScore:'出处完整度',cardOrig:'原文',cardClaims:'主张清单',cardSrc:'信源',
+  cardDate:'信源发布日期',cardNoDate:'信源未标日期',cardNotFilled:'未填写',
+  cardQuote:'原文摘句',cardFooter:'「有出处」不等于「是真的」——本卡证明可追溯，不判定真伪。'}
 };
 const TYPE_EN={'日期':'Date','价格':'Price','数据':'Data','结论':'Claim','事件':'Event'};
 const typeLabel = ty => LANG==='en' ? (TYPE_EN[ty]||ty) : ty;
@@ -163,14 +172,17 @@ function applyLang(){
   set('scoreLabel','score'); set('h1','h1'); set('splitBtn','split'); set('sampleBtn','sample');
   set('optCustom','custom'); set('keyHint','keyHint'); set('h2','h2'); set('addBtn','add');
   set('ruleHint','rule'); set('h3','h3'); set('exportBtn','gen'); set('copyBtn','copy');
-  set('dlBtn','dl'); document.getElementById('apiKey').placeholder = LANG==='zh' ? 'API Key（可选，填了用 AI 真拆解+找信源）' : 'API key (optional — enables AI splitting + source finding)'; set('footer','footer'); set('splitHint','sampleHint');
+  set('dlBtn','dl'); set('tagline','tagline'); set('dlgTitle','cardTitle'); set('dlgCopy','copyBtn2'); set('dlgClose','close'); document.getElementById('apiKey').placeholder = LANG==='zh' ? 'API Key（可选，填了用 AI 真拆解+找信源）' : 'API key (optional — enables AI splitting + source finding)'; set('footer','footer'); set('splitHint','sampleHint');
   document.documentElement.lang = LANG==='zh' ? 'zh-CN' : 'en';
-  render();
+  // If the demo sample is still untouched, show it in the chosen language too;
+  // never wipe text the user pasted or edited themselves.
+  const cur = document.getElementById('input').value;
+  if(cur === SAMPLES.en || cur === SAMPLES.zh) loadSample(); else render();
 }
 function classify(t){
   if(/\d{1,2}\s*月\s*\d{1,2}\s*日|\d{4}[-/]\d{1,2}[-/]\d{1,2}|明天|下周|将于|截止/.test(t)) return '日期';
-  if(/[¥￥$]\s*[\d,]+|[\d,]+\s*(元|美元|块)/.test(t)) return '价格';
-  if(/越来越|最划算|最好|最强|第一|必然|肯定|只会|建议|值得/.test(t)) return '结论';
+  if(/[¥￥$]\s*[\d,]+|[\d,]+\s*(元|美元|块|dollars?|USD|yuan)/i.test(t)) return '价格';
+  if(/越来越|最划算|最好|最强|第一|必然|肯定|只会|建议|值得|\b(best|strongest|always|never|guaranteed|worth it)\b/i.test(t)) return '结论';
   if(/\d/.test(t)) return '数据';
   return '事件';
 }
@@ -206,7 +218,7 @@ function render(){
     return `<div class="claim ${cls}">
       <div class="top"><span class="badge">${typeLabel(c.type)}</span>
         <span class="status ${cls}">${label}</span>
-        <button class="del" data-del="${i}" title="删除">×</button></div>
+        <button class="del" data-del="${i}" title="${t('del')}">×</button></div>
       <textarea data-f="text" data-i="${i}" style="min-height:52px">${esc(c.text)}</textarea>
       <div class="grid">
         <div><label>${t('srcLink')}</label>
@@ -250,7 +262,7 @@ function renderLight(){
     const [cls,label] = statusOf(claims[i]);
     el.className = 'claim ' + cls;
     const st = el.querySelector('.status'); st.className='status '+cls; st.textContent=label;
-    el.querySelector('.badge').textContent = claims[i].type;
+    el.querySelector('.badge').textContent = typeLabel(claims[i].type);
     el.querySelector('input[type=date]').disabled = claims[i].noDate;
   });
   const done = claims.filter(c => statusOf(c)[0]==='ok').length;
@@ -263,18 +275,35 @@ function renderLight(){
 function cardMarkdown(){
   const done = claims.filter(c => statusOf(c)[0]==='ok').length;
   const pct = claims.length ? Math.round(done/claims.length*100) : 0;
-  let md = `# 出处卡 · SourceMark\n\n出处完整度：${pct}%（${done}/${claims.length} 条已挂出处）\n\n## 原文\n\n${document.getElementById('input').value.trim()}\n\n## 主张清单\n`;
+  let md = `# ${t('cardTitle')} \u00b7 SourceMark\n\n${t('cardScore')}: ${pct}% (${done}/${claims.length})\n\n## ${t('cardOrig')}\n\n${document.getElementById('input').value.trim()}\n\n## ${t('cardClaims')}\n`;
   claims.forEach((c,i)=>{
     const [,label] = statusOf(c);
-    md += `\n${i+1}. [${label}]（${c.type}）${c.text}\n`;
-    if(c.url.trim()) md += `   - 信源：${c.url.trim()}\n`;
-    md += `   - 信源发布日期：${c.noDate ? '信源未标日期' : (c.date || '未填写')}\n`;
-    if(c.quote.trim()) md += `   - 原文摘句：“${c.quote.trim()}”\n`;
+    md += `\n${i+1}. [${label}] (${typeLabel(c.type)}) ${c.text}\n`;
+    if(c.url.trim()) md += `   - ${t('cardSrc')}: ${c.url.trim()}\n`;
+    md += `   - ${t('cardDate')}: ${c.noDate ? t('cardNoDate') : (c.date || t('cardNotFilled'))}\n`;
+    if(c.quote.trim()) md += `   - ${t('cardQuote')}: \u201c${c.quote.trim()}\u201d\n`;
   });
-  md += `\n---\n「有出处」不等于「是真的」——本卡证明可追溯，不判定真伪。\n`;
+  md += `\n---\n${t('cardFooter')}\n`;
   return md;
 }
-const SAMPLE_CLAIMS = [
+const SAMPLES = {
+  en:'Albert Einstein won the Nobel Prize in Physics in 1921. The RTX 4060 has 8GB of VRAM. Earth takes about 365.25 days to orbit the Sun. People only use 10% of their brains. The RTX 4060 costs only $99.',
+  zh:'爱因斯坦获得了 1921 年诺贝尔物理学奖。RTX 4060 有 8GB 显存。地球绕太阳公转一周大约 365.25 天。普通人只用到了大脑的 10%。RTX 4060 售价只要 999 元。'
+};
+const SAMPLE_CLAIMS = {
+ en:[
+  {text:'Albert Einstein won the Nobel Prize in Physics in 1921.', type:'事件',
+   url:'https://www.nobelprize.org/prizes/physics/1921/summary/', date:'', noDate:true,
+   quote:'The Nobel Prize in Physics 1921 was awarded to Albert Einstein'},
+  {text:'The RTX 4060 has 8GB of VRAM.', type:'数据',
+   url:'https://www.msi.com/Graphics-Card/GeForce-RTX-4060-AERO-ITX-8G/Specification', date:'', noDate:true,
+   quote:'Memory, 8GB GDDR6'},
+  {text:'Earth takes about 365.25 days to orbit the Sun.', type:'数据',
+   url:'https://example.com/earth-orbit', date:'', noDate:false, quote:''},
+  {text:'People only use 10% of their brains.', type:'数据', url:'', date:'', noDate:false, quote:''},
+  {text:'The RTX 4060 costs only $99.', type:'价格', url:'', date:'', noDate:false, quote:''},
+ ],
+ zh:[
   {text:'爱因斯坦获得了 1921 年诺贝尔物理学奖。', type:'事件',
    url:'https://www.nobelprize.org/prizes/physics/1921/summary/', date:'', noDate:true,
    quote:'The Nobel Prize in Physics 1921 was awarded to Albert Einstein'},
@@ -285,10 +314,11 @@ const SAMPLE_CLAIMS = [
    url:'https://example.com/earth-orbit', date:'', noDate:false, quote:''},
   {text:'普通人只用到了大脑的 10%。', type:'数据', url:'', date:'', noDate:false, quote:''},
   {text:'RTX 4060 售价只要 999 元。', type:'价格', url:'', date:'', noDate:false, quote:''},
-];
+ ]
+};
 function loadSample(){
-  document.getElementById('input').value = SAMPLE;
-  claims = SAMPLE_CLAIMS.map(c => ({...c}));
+  document.getElementById('input').value = SAMPLES[LANG] || SAMPLES.en;
+  claims = (SAMPLE_CLAIMS[LANG] || SAMPLE_CLAIMS.en).map(c => ({...c}));
   render();
 }
 const PROVIDERS = {
@@ -373,7 +403,7 @@ document.getElementById('exportBtn').onclick = ()=>{
   document.getElementById('dlg').showModal();
 };
 async function copyCard(){
-  try{ await navigator.clipboard.writeText(cardMarkdown()); alert('已复制'); }
+  try{ await navigator.clipboard.writeText(cardMarkdown()); alert(t('copied')); }
   catch(e){ document.getElementById('cardText').textContent = cardMarkdown();
             document.getElementById('dlg').showModal(); }
 }
